@@ -146,7 +146,7 @@ export default function PlanLabPage() {
         </div>
 
         {result && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 max-w-full">
             <span
               className={`bp-control inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs font-mono ${
                 isLive
@@ -154,15 +154,22 @@ export default function PlanLabPage() {
                   : "bg-[var(--amber-soft)] text-[var(--amber)] border-[#fde68a]"
               }`}
             >
-              {sourceLabel(result.source)} · {shortPgVersion(result.pg_version)}
-              {result.pgvector_version ? ` · pgvector ${result.pgvector_version}` : ""}
+              {sourceLabel(result.source)}
             </span>
+            <span className="bp-control px-2 py-1 rounded border border-[var(--rule)] bg-[var(--bg-surface)] text-xs font-mono text-[var(--muted)]">
+              {shortPgVersion(result.pg_version)}
+            </span>
+            {result.pgvector_version && (
+              <span className="bp-control px-2 py-1 rounded border border-[var(--rule)] bg-[var(--bg-surface)] text-xs font-mono text-[var(--muted)]">
+                pgvector {result.pgvector_version}
+              </span>
+            )}
           </div>
         )}
       </div>
 
       {/* Experiment Selector Strip */}
-      <div className="bp-panel p-2 flex items-center gap-1.5 overflow-x-auto bp-scroll" role="tablist" aria-label="Lab experiments">
+      <div className="bp-panel p-2 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Lab experiments">
         {loadingCatalog ? (
           <div className="px-3 py-2 text-xs text-[var(--muted)] inline-flex items-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />

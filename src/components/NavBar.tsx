@@ -9,9 +9,9 @@ import { sourceLabel } from "@/lib/format";
 import type { CapabilitiesResponse } from "@/lib/types";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Plan Lab", icon: GitCompareArrows },
-  { href: "/memory", label: "RAM Estimator", icon: Cpu },
-  { href: "/cheatsheet", label: "Cheatsheet", icon: BookOpen },
+  { href: "/", label: "Plan Lab", shortLabel: "Lab", icon: GitCompareArrows },
+  { href: "/memory", label: "RAM Estimator", shortLabel: "RAM", icon: Cpu },
+  { href: "/cheatsheet", label: "Cheatsheet", shortLabel: "Docs", icon: BookOpen },
 ];
 
 export function NavBar() {
@@ -36,11 +36,11 @@ export function NavBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--rule)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-6 min-w-0">
           <Link
             href="/"
-            className="flex items-center gap-2 text-[var(--ink)] font-semibold tracking-tight bp-control"
+            className="flex items-center gap-1.5 sm:gap-2 text-[var(--ink)] font-semibold tracking-tight bp-control"
           >
             <svg
               width="20"
@@ -57,10 +57,10 @@ export function NavBar() {
               <line x1="6" y1="14" x2="9.5" y2="14" stroke="#b91c1c" strokeWidth="1.75" strokeLinecap="round" />
               <line x1="14.5" y1="14" x2="18" y2="14" stroke="#047857" strokeWidth="1.75" strokeLinecap="round" />
             </svg>
-            <span className="font-mono text-[15px] font-semibold">pgtune</span>
+            <span className="font-mono text-sm sm:text-[15px] font-semibold">pgtune</span>
           </Link>
 
-          <nav aria-label="Primary navigation" className="flex items-center gap-1 overflow-x-auto bp-scroll">
+          <nav aria-label="Primary navigation" className="flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
@@ -68,14 +68,15 @@ export function NavBar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`bp-control inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded text-xs sm:text-sm font-medium transition-colors ${
+                  className={`bp-control inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded text-xs sm:text-sm font-medium transition-colors ${
                     active
                       ? "bg-[var(--pg-blue-soft)] text-[var(--pg-blue)] border border-[#bfdbfe]"
                       : "text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] border border-transparent"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0 hidden sm:inline" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="sm:hidden">{item.shortLabel}</span>
+                  <span className="hidden sm:inline">{item.label}</span>
                 </Link>
               );
             })}

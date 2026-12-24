@@ -87,7 +87,7 @@ export default function CheatsheetPage() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto bp-scroll">
+        <div className="flex flex-wrap items-center gap-1.5">
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
