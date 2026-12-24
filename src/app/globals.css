@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+:root {
+  --bg-drafting: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --grid-line: rgba(148, 163, 184, 0.16);
+  --rule: #cbd5e1;
+  --rule-strong: #94a3b8;
+  --ink: #0f172a;
+  --muted: #475569;
+  --pg-blue: #1d4ed8;
+  --pg-blue-soft: #eff6ff;
+  --emerald: #047857;
+  --emerald-soft: #ecfdf5;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --crimson: #b91c1c;
+  --crimson-soft: #fef2f2;
+}
+
+@theme inline {
+  --font-sans: var(--font-ibm-plex), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  background-color: var(--bg-drafting);
+  color: var(--ink);
+  overflow-x: clip;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: clip;
+  background-color: var(--bg-drafting);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  caret-color: var(--pg-blue);
+  text-underline-offset: 3px;
+}
+
+::selection {
+  background-color: #dbeafe;
+  color: #0f172a;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pg-blue);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.bp-control {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bp-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.bp-scroll::-webkit-scrollbar-track {
+  background: var(--bg-subtle);
+}
+
+.bp-scroll::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom range slider styled to match blueprint palette */
+input[type="range"].bp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  cursor: pointer;
+}
+
+input[type="range"].bp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pg-blue);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
+
+input[type="range"].bp-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pg-blue);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
