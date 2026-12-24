@@ -12,6 +12,20 @@ from typing import Any
 SNAPSHOT_PG_VERSION = "PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit"
 SNAPSHOT_PGVECTOR_VERSION = "0.8.2"
 
+# Exact parameters used when capturing the reference snapshots below.
+SNAPSHOT_PARAMS: dict[str, dict[str, Any]] = {
+    "btree-order": {"tenant_id": "tenant_rare", "days_back": 120, "limit": 10},
+    "gin-tsvector": {"error_code": "ERR-402", "limit": 10},
+    "gist-daterange": {"target_date": "2026-06-15", "limit": 10},
+    "hnsw-iterative": {
+        "tenant_id": "tenant_rare",
+        "ef_search": 10,
+        "iterative_scan": "relaxed_order",
+        "limit": 10,
+    },
+    "covering-include": {"tenant_id": "tenant_rare", "days_back": 120, "limit": 10},
+}
+
 RAW_SNAPSHOTS: dict[str, dict[str, Any]] = {
     "btree-order": {
         "experiment_id": "btree-order",

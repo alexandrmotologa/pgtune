@@ -18,6 +18,7 @@ export interface ExperimentMeta {
   why_it_happens: string;
   takeaway: string;
   controls: string[];
+  default_params?: Partial<ExperimentRunParams>;
   baseline_ddl: string;
   tuned_ddl: string;
 }
@@ -29,6 +30,8 @@ export interface ExperimentOptions {
   ef_search: number[];
   iterative_scan: ("relaxed_order" | "strict_order")[];
   limits: number[];
+  policy_date_min?: string;
+  policy_date_max?: string;
 }
 
 export interface ExperimentsCatalogResponse {
@@ -45,6 +48,8 @@ export interface CapabilitiesResponse {
   policies_count: number;
   docs_count: number;
   supports_iterative_scan: boolean;
+  policy_date_min?: string;
+  policy_date_max?: string;
 }
 
 export interface PlanNode {
@@ -139,6 +144,9 @@ export interface ExperimentRunResponse {
   tuned_sql: string;
   baseline: ParsedPlanSummary;
   tuned: ParsedPlanSummary;
+  ground_truth: ParsedPlanSummary | null;
+  baseline_raw_plan?: unknown;
+  tuned_raw_plan?: unknown;
   delta: ComparisonDelta;
   recall: RecallMetrics | null;
   notes: string[];

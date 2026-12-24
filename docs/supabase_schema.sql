@@ -179,14 +179,28 @@ AS $$
     SELECT jsonb_build_object(
         'pg_version', version(),
         'pgvector_version', (SELECT extversion FROM pg_extension WHERE extname = 'vector'),
-        'tickets_count', (SELECT count(*) FROM public.pgtune_tickets),
-        'policies_count', (SELECT count(*) FROM public.pgtune_policies),
-        'docs_count', (SELECT count(*) FROM public.pgtune_docs),
+        'tickets_count', coalesce(
+            (SELECT greatest(0, c.reltuples::bigint) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = 'pgtune_tickets'),
+            0
+        ),
+        'policies_count', coalesce(
+            (SELECT greatest(0, c.reltuples::bigint) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = 'pgtune_policies'),
+            0
+        ),
+        'docs_count', coalesce(
+            (SELECT greatest(0, c.reltuples::bigint) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = 'pgtune_docs'),
+            0
+        ),
         'supports_iterative_scan', coalesce(
             (SELECT string_to_array(extversion, '.')::int[] >= ARRAY[0, 8, 0]
              FROM pg_extension WHERE extname = 'vector'),
             false
-        )
+        ),
+        'policy_date_min', '2025-01-01',
+        'policy_date_max', '2026-08-20'
     );
 $$;
 
@@ -420,18 +434,12 @@ SET search_path = public, pg_catalog
 AS $$
 DECLARE
     v_row public.pgtune_runs;
-    v_total integer;
 BEGIN
     IF p_experiment_id NOT IN ('btree-order', 'gin-tsvector', 'gist-daterange', 'hnsw-iterative', 'covering-include') THEN
         RAISE EXCEPTION 'Invalid experiment_id' USING ERRCODE = '22023';
     END IF;
     IF p_source NOT IN ('live_postgres', 'live_rpc', 'snapshot') THEN
         RAISE EXCEPTION 'Invalid source' USING ERRCODE = '22023';
-    END IF;
-
-    SELECT count(*) INTO v_total FROM public.pgtune_runs;
-    IF v_total >= 500 THEN
-        RAISE EXCEPTION 'Saved run limit reached' USING ERRCODE = '54000';
     END IF;
 
     INSERT INTO public.pgtune_runs (
@@ -446,6 +454,14 @@ BEGIN
         p_recall_at_k, coalesce(p_summary, '{}'::jsonb)
     )
     RETURNING * INTO v_row;
+
+    -- FIFO rotation: keep only the newest 500 saved runs so public labs never stall
+    DELETE FROM public.pgtune_runs
+    WHERE id IN (
+        SELECT id FROM public.pgtune_runs
+        ORDER BY created_at DESC, id DESC
+        OFFSET 500
+    );
 
     RETURN v_row;
 END;

@@ -83,7 +83,15 @@ export function MemoryBreakdownBars({ formats }: { formats: FormatBreakdown[] })
               </div>
 
               <div className="flex flex-wrap justify-between gap-2 text-[11px] text-[var(--muted)]">
-                <span>{fmt.note}</span>
+                <span>
+                  {fmt.note}
+                  {fmt.rescore_source_bytes > 0 && (
+                    <span className="font-mono text-[var(--ink)] font-medium">
+                      {" "}
+                      (+ {formatBytes(fmt.rescore_source_bytes)} halfvec source for rescoring)
+                    </span>
+                  )}
+                </span>
                 <span className="font-mono tabular-nums shrink-0">
                   {fmt.bytes_per_vector.toLocaleString("en-US")} B/vec
                 </span>

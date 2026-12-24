@@ -50,6 +50,63 @@ def test_list_and_run_all_experiments() -> None:
     assert hnsw["recall"] is not None
     assert hnsw["recall"]["baseline_starved"] is True
     assert hnsw["recall"]["tuned_returned"] == 10
+    assert hnsw["baseline_raw_plan"] is not None
+    assert hnsw["tuned_raw_plan"] is not None
+
+
+def test_snapshot_reports_actual_params_and_cache_headers() -> None:
+    client = TestClient(app)
+    caps = client.get("/api/capabilities")
+    assert "max-age=30" in caps.headers.get("cache-control", "")
+    assert caps.json()["policy_date_min"] == "2025-01-01"
+    assert caps.json()["policy_date_max"] == "2026-08-20"
+
+    exps = client.get("/api/experiments")
+    assert "max-age=60" in exps.headers.get("cache-control", "")
+    btree_meta = next(e for e in exps.json()["experiments"] if e["id"] == "btree-order")
+    assert btree_meta["default_params"]["limit"] == 50
+
+    # When falling back to snapshot with overridden params, effective params reflect the snapshot.
+    override = client.post(
+        "/api/experiments/hnsw-iterative/run",
+        json={"tenant_id": "tenant_mega", "ef_search": 200, "iterative_scan": "strict_order", "limit": 50},
+    ).json()
+    assert override["source"] == "snapshot"
+    assert override["params"]["ef_search"] == 10
+    assert override["params"]["tenant_id"] == "tenant_rare"
+    assert any("pre-captured" in note for note in override["notes"])
+
+
+def test_audit_contextual_notes() -> None:
+    from pgtune.experiments import ExperimentRunRequest
+    from pgtune.storage import _format_response
+
+    fake_empty_plan = [{"Plan": {"Node Type": "Seq Scan", "Actual Rows": 0, "Shared Hit Blocks": 5}, "Execution Time": 0.1}]
+    gist_empty = _format_response(
+        {
+            "experiment_id": "gist-daterange",
+            "baseline_sql": "SELECT 1",
+            "tuned_sql": "SELECT 1",
+            "baseline_plan": fake_empty_plan,
+            "tuned_plan": fake_empty_plan,
+        },
+        "live_rpc",
+        ExperimentRunRequest(target_date="2024-06-01"),
+    )
+    assert any("2025-01-01" in n for n in gist_empty.notes)
+
+    gin_early = _format_response(
+        {
+            "experiment_id": "gin-tsvector",
+            "baseline_sql": "SELECT 1",
+            "tuned_sql": "SELECT 1",
+            "baseline_plan": [{"Plan": {"Node Type": "Seq Scan", "Actual Rows": 10, "Shared Hit Blocks": 7}, "Execution Time": 0.1}],
+            "tuned_plan": [{"Plan": {"Node Type": "Bitmap Index Scan", "Actual Rows": 10, "Shared Hit Blocks": 15}, "Execution Time": 0.1}],
+        },
+        "live_rpc",
+        ExperimentRunRequest(error_code="INV-884"),
+    )
+    assert any("stopped early" in n for n in gin_early.notes)
 
 
 def test_allowlist_and_injection_guards() -> None:

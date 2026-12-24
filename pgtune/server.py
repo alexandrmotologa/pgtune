@@ -7,7 +7,7 @@ import time
 from collections import defaultdict, deque
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -123,12 +123,14 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/api/capabilities")
-def capabilities() -> dict[str, Any]:
+def capabilities(response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "public, max-age=30, s-maxage=60"
     return runner.capabilities()
 
 
 @app.get("/api/experiments")
-def list_experiments() -> dict[str, Any]:
+def list_experiments(response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=300"
     return {
         "experiments": [exp.model_dump() for exp in EXPERIMENTS],
         "options": {
@@ -141,6 +143,8 @@ def list_experiments() -> dict[str, Any]:
             "ef_search": list(ALLOWLIST_EF_SEARCH),
             "iterative_scan": ["relaxed_order", "strict_order"],
             "limits": list(ALLOWLIST_LIMITS),
+            "policy_date_min": "2025-01-01",
+            "policy_date_max": "2026-08-20",
         },
     }
 

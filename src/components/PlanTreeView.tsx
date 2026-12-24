@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Check, CheckCircle2, Copy, Info } from "lucide-react";
 import { formatMs } from "@/lib/format";
 import type { ParsedPlanSummary, PlanNode } from "@/lib/types";
 
@@ -10,6 +11,7 @@ interface PlanTreeViewProps {
   variant: "baseline" | "tuned";
   plan: ParsedPlanSummary;
   sql: string;
+  rawPlan?: unknown;
   starved?: boolean;
   returnedNote?: string;
 }
@@ -148,9 +150,24 @@ export function PlanTreeView({
   variant,
   plan,
   sql,
+  rawPlan,
   starved,
   returnedNote,
 }: PlanTreeViewProps) {
+  const [copiedJson, setCopiedJson] = useState(false);
+  const rawJsonString = rawPlan ? JSON.stringify(rawPlan, null, 2) : null;
+
+  async function handleCopyJson() {
+    if (!rawJsonString) return;
+    try {
+      await navigator.clipboard.writeText(rawJsonString);
+      setCopiedJson(true);
+      window.setTimeout(() => setCopiedJson(false), 1800);
+    } catch {
+      setCopiedJson(false);
+    }
+  }
+
   const maxMs = Math.max(plan.execution_time_ms, plan.root.actual_total_ms, 0.001);
   const headerAccent =
     variant === "tuned"
@@ -212,6 +229,42 @@ export function PlanTreeView({
           <code>{sql}</code>
         </pre>
       </details>
+
+      {rawJsonString && (
+        <details className="border-t border-[var(--rule)] bg-[var(--bg-surface)]">
+          <summary className="px-4 py-2.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer select-none">
+            View raw EXPLAIN JSON
+          </summary>
+          <div className="px-4 pb-3 space-y-2">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleCopyJson}
+                className="bp-control inline-flex items-center gap-1.5 px-2 py-1 rounded border border-[var(--rule)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[11px] font-medium text-[var(--ink)] cursor-pointer"
+              >
+                {copiedJson ? (
+                  <>
+                    <Check className="w-3 h-3 text-[var(--emerald)]" aria-hidden="true" />
+                    <span>Copied JSON<span className="sr-only"> for {title}</span></span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3 text-[var(--muted)]" aria-hidden="true" />
+                    <span>Copy JSON<span className="sr-only"> for {title}</span></span>
+                  </>
+                )}
+              </button>
+            </div>
+            <pre
+              tabIndex={0}
+              aria-label={`${title} raw EXPLAIN JSON`}
+              className="p-3 max-h-64 overflow-auto bp-scroll rounded border border-[var(--rule)] bg-[var(--bg-drafting)] text-[11px] leading-relaxed font-mono text-[var(--ink)] m-0 focus:outline-2 focus:outline-[var(--pg-blue)] focus:outline-offset-[-2px]"
+            >
+              <code>{rawJsonString}</code>
+            </pre>
+          </div>
+        </details>
+      )}
     </section>
   );
 }

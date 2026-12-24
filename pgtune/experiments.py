@@ -31,6 +31,10 @@ TENANT_SELECTIVITY: dict[str, str] = {
 }
 
 
+POLICY_DATE_MIN = date(2025, 1, 1)
+POLICY_DATE_MAX = date(2026, 8, 20)
+
+
 class ExperimentRunRequest(BaseModel):
     """Strictly validated parameters accepted by allowlisted lab runners."""
 
@@ -86,6 +90,7 @@ class ExperimentMeta(BaseModel):
     why_it_happens: str
     takeaway: str
     controls: list[str]
+    default_params: dict[str, str | int] = Field(default_factory=dict)
     baseline_ddl: str
     tuned_ddl: str
 
@@ -110,9 +115,12 @@ EXPERIMENTS: tuple[ExperimentMeta, ...] = (
         ),
         takeaway=(
             "Put equality predicates first and range or ORDER BY columns second. The gain "
-            "widens sharply for selective tenants and larger LIMIT values."
+            "widens sharply for selective tenants and larger LIMIT values. Note: pgtune_tickets "
+            "also holds a generated tsvector column for Experiment 2, so compare Buffer Hits and "
+            "Planner Cost alongside single-run timing."
         ),
         controls=["tenant_id", "days_back", "limit"],
+        default_params={"tenant_id": "tenant_rare", "days_back": 365, "limit": 50},
         baseline_ddl=(
             "CREATE INDEX idx_pgtune_tickets_created_tenant\n"
             "  ON pgtune_tickets (created_at DESC, tenant_id);"
@@ -141,9 +149,12 @@ EXPERIMENTS: tuple[ExperimentMeta, ...] = (
         ),
         takeaway=(
             "Use generated tsvector columns with the 'simple' dictionary for exact codes "
-            "and identifiers, or pg_trgm GIN when true arbitrary substring matching is required."
+            "and identifiers, or pg_trgm GIN for arbitrary substrings. Without ORDER BY, "
+            "LIMIT 10 can let Seq Scan stop early on frequent tokens (like INV-884), whereas "
+            "rare tokens (ERR-402) or full aggregations strongly favor GIN."
         ),
         controls=["error_code", "limit"],
+        default_params={"error_code": "ERR-402", "limit": 10},
         baseline_ddl="-- No index satisfies leading-wildcard ILIKE '%ERR-402%' without pg_trgm.",
         tuned_ddl=(
             "ALTER TABLE pgtune_tickets\n"
@@ -176,6 +187,7 @@ EXPERIMENTS: tuple[ExperimentMeta, ...] = (
             "with GiST indexing and btree_gist exclusion constraints."
         ),
         controls=["target_date", "limit"],
+        default_params={"target_date": "2026-06-15", "limit": 10},
         baseline_ddl="-- Scalar valid_from <= d AND d < valid_to has no range containment index.",
         tuned_ddl=(
             "CREATE EXTENSION IF NOT EXISTS btree_gist;\n"
@@ -210,6 +222,12 @@ EXPERIMENTS: tuple[ExperimentMeta, ...] = (
             "Pair hnsw.iterative_scan with partitioning or partial indexes for very selective tenants."
         ),
         controls=["tenant_id", "ef_search", "iterative_scan", "limit"],
+        default_params={
+            "tenant_id": "tenant_rare",
+            "ef_search": 10,
+            "iterative_scan": "relaxed_order",
+            "limit": 10,
+        },
         baseline_ddl="SET LOCAL hnsw.ef_search = 10;\nSET LOCAL hnsw.iterative_scan = off;",
         tuned_ddl=(
             "SET LOCAL hnsw.ef_search = 10;\n"
@@ -239,6 +257,7 @@ EXPERIMENTS: tuple[ExperimentMeta, ...] = (
             "and keep autovacuum healthy so Heap Fetches stays near zero."
         ),
         controls=["tenant_id", "days_back", "limit"],
+        default_params={"tenant_id": "tenant_rare", "days_back": 120, "limit": 10},
         baseline_ddl=(
             "CREATE INDEX idx_pgtune_tickets_opt_tenant_created\n"
             "  ON pgtune_tickets_opt (tenant_id, created_at DESC);"

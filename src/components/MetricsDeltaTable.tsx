@@ -65,9 +65,9 @@ export function MetricsDeltaTable({ baseline, tuned, delta, recall }: MetricsDel
           : "neutral",
     },
     {
-      label: "Shared Hit Buffers",
-      baseline: baseline.shared_hit_blocks.toLocaleString("en-US"),
-      tuned: tuned.shared_hit_blocks.toLocaleString("en-US"),
+      label: "Total Buffers (Hit + Read)",
+      baseline: baseline.total_buffers.toLocaleString("en-US"),
+      tuned: tuned.total_buffers.toLocaleString("en-US"),
       deltaText:
         delta.buffer_reduction_pct !== null
           ? delta.buffer_delta < 0
@@ -86,13 +86,13 @@ export function MetricsDeltaTable({ baseline, tuned, delta, recall }: MetricsDel
               : "neutral",
     },
     {
-      label: "Shared Read Buffers",
-      baseline: baseline.shared_read_blocks.toLocaleString("en-US"),
-      tuned: tuned.shared_read_blocks.toLocaleString("en-US"),
+      label: "Buffer Split (Hit / Read)",
+      baseline: `${baseline.shared_hit_blocks.toLocaleString("en-US")} / ${baseline.shared_read_blocks.toLocaleString("en-US")}`,
+      tuned: `${tuned.shared_hit_blocks.toLocaleString("en-US")} / ${tuned.shared_read_blocks.toLocaleString("en-US")}`,
       deltaText:
         tuned.shared_read_blocks === baseline.shared_read_blocks
-          ? "0"
-          : `${tuned.shared_read_blocks - baseline.shared_read_blocks}`,
+          ? "Same disk reads"
+          : `${tuned.shared_read_blocks - baseline.shared_read_blocks} disk reads`,
       tone:
         tuned.shared_read_blocks < baseline.shared_read_blocks
           ? "good"
@@ -186,6 +186,9 @@ export function MetricsDeltaTable({ baseline, tuned, delta, recall }: MetricsDel
             })}
           </tbody>
         </table>
+      </div>
+      <div className="px-4 py-2 border-t border-[var(--bg-subtle)] bg-[var(--bg-drafting)]/60 text-[11px] text-[var(--muted)]">
+        Buffer counts and planner cost are deterministic across warm runs; single-sample execution time can fluctuate with cache state.
       </div>
     </div>
   );

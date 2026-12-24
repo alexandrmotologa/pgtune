@@ -20,7 +20,12 @@ from pgtune.plan_parser import (
     compute_recall_metrics,
     parse_explain_json,
 )
-from pgtune.snapshots import SNAPSHOT_PG_VERSION, SNAPSHOT_PGVECTOR_VERSION, get_snapshot
+from pgtune.snapshots import (
+    SNAPSHOT_PARAMS,
+    SNAPSHOT_PG_VERSION,
+    SNAPSHOT_PGVECTOR_VERSION,
+    get_snapshot,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +55,9 @@ class ExperimentRunResponse(BaseModel):
     tuned_sql: str
     baseline: ParsedPlanSummary
     tuned: ParsedPlanSummary
+    ground_truth: ParsedPlanSummary | None = None
+    baseline_raw_plan: Any = None
+    tuned_raw_plan: Any = None
     delta: ComparisonDelta
     recall: RecallMetrics | None = None
     notes: list[str] = Field(default_factory=list)
@@ -110,24 +118,69 @@ def _format_response(
     params: ExperimentRunRequest,
     extra_notes: list[str] | None = None,
 ) -> ExperimentRunResponse:
+    experiment_id = str(raw["experiment_id"])
     baseline = parse_explain_json(raw["baseline_plan"])
     tuned = parse_explain_json(raw["tuned_plan"])
+    ground_truth = (
+        parse_explain_json(raw["ground_truth_plan"])
+        if raw.get("ground_truth_plan")
+        else None
+    )
     delta = compute_delta(baseline, tuned)
     recall = compute_recall_metrics(raw.get("recall_meta"))
     notes = list(raw.get("notes") or [])
+
+    effective_params = params.model_dump(mode="json")
+    if source == "snapshot" and experiment_id in SNAPSHOT_PARAMS:
+        snap_params = SNAPSHOT_PARAMS[experiment_id]
+        mismatched = [
+            key for key, snap_val in snap_params.items() if effective_params.get(key) != snap_val
+        ]
+        if mismatched:
+            notes.append(
+                f"Snapshot mode returns pre-captured plans for {snap_params}; "
+                f"requested overrides ({', '.join(mismatched)}) require a live PostgreSQL connection."
+            )
+        effective_params = {**effective_params, **snap_params}
+
+    if experiment_id == "gist-daterange" and baseline.rows_returned == 0 and tuned.rows_returned == 0:
+        notes.append(
+            "Seeded policy windows span 2025-01-01 through 2026-08-20; choose a date in that range to inspect active policies."
+        )
+
+    if (
+        experiment_id == "gin-tsvector"
+        and baseline.has_seq_scan
+        and baseline.total_buffers < tuned.total_buffers
+    ):
+        notes.append(
+            "Seq Scan stopped early once LIMIT matches were found for this frequent token, "
+            "using fewer buffers than reading the full GIN posting list. Try rare code ERR-402 to see GIN win cleanly."
+        )
+
+    if experiment_id == "btree-order":
+        notes.append(
+            "pgtune_tickets also stores search_vector (tsvector) for Experiment 2; "
+            "compare Buffers and Planner Cost alongside single-run Execution Time."
+        )
+
     if extra_notes:
         notes.extend(extra_notes)
+
     return ExperimentRunResponse(
-        experiment_id=str(raw["experiment_id"]),
+        experiment_id=experiment_id,
         source=source,
         pg_version=str(raw.get("pg_version") or SNAPSHOT_PG_VERSION),
         pgvector_version=raw.get("pgvector_version"),
         supports_iterative_scan=bool(raw.get("supports_iterative_scan", True)),
-        params=params.model_dump(mode="json"),
+        params=effective_params,
         baseline_sql=str(raw["baseline_sql"]),
         tuned_sql=str(raw["tuned_sql"]),
         baseline=baseline,
         tuned=tuned,
+        ground_truth=ground_truth,
+        baseline_raw_plan=raw["baseline_plan"],
+        tuned_raw_plan=raw["tuned_plan"],
         delta=delta,
         recall=recall,
         notes=notes,
@@ -187,6 +240,8 @@ class LabRunner:
             "policies_count": 3_000,
             "docs_count": 4_000,
             "supports_iterative_scan": True,
+            "policy_date_min": "2025-01-01",
+            "policy_date_max": "2026-08-20",
         }
 
     def _run_direct_pg(self, experiment_id: str, req: ExperimentRunRequest) -> dict[str, Any]:

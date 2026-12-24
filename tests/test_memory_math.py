@@ -43,4 +43,5 @@ def test_large_corpus_compounding_growth_no_overflow() -> None:
     assert res.projected_vectors > res.vectors
     assert len(res.growth_projection) >= 2
     assert res.recommended_tier == "Distributed sharding"
+    assert all("GiB" in tier["index_ram"] for tier in res.cloud_ram_tiers)
     assert any("doubles" in w for w in res.warnings)

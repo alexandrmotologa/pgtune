@@ -8,7 +8,22 @@ import { formatBytes, formatCompactNumber } from "@/lib/format";
 import type { MemoryEstimateResponse } from "@/lib/types";
 
 const DIMENSIONS = [384, 768, 1024, 1536, 3072];
-const VECTOR_PRESETS = [100_000, 1_000_000, 5_000_000, 10_000_000, 50_000_000];
+const VECTOR_PRESETS = [10_000, 100_000, 1_000_000, 5_000_000, 10_000_000, 50_000_000];
+const MIN_VEC = 10_000;
+const MAX_VEC = 50_000_000;
+const LOG_MIN = Math.log10(MIN_VEC);
+const LOG_MAX = Math.log10(MAX_VEC);
+
+function vectorsToSlider(v: number): number {
+  const clamped = Math.max(MIN_VEC, Math.min(MAX_VEC, v));
+  return Math.round(((Math.log10(clamped) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 1000);
+}
+
+function sliderToVectors(pos: number): number {
+  const raw = 10 ** (LOG_MIN + (pos / 1000) * (LOG_MAX - LOG_MIN));
+  const step = raw < 100_000 ? 1_000 : raw < 1_000_000 ? 10_000 : raw < 10_000_000 ? 100_000 : 500_000;
+  return Math.max(MIN_VEC, Math.min(MAX_VEC, Math.round(raw / step) * step));
+}
 
 export default function MemoryEstimatorPage() {
   const [vectors, setVectors] = useState(1_000_000);
@@ -62,31 +77,49 @@ export default function MemoryEstimatorPage() {
           Vector Index RAM &amp; Scaling Estimator
         </h1>
         <p className="text-sm text-[var(--muted)] leading-relaxed">
-          Compare <code className="font-mono text-xs text-[var(--ink)]">float32</code>, <code className="font-mono text-xs text-[var(--ink)]">halfvec</code>, <code className="font-mono text-xs text-[var(--ink)]">int8</code> scalar quantization, and <code className="font-mono text-xs text-[var(--ink)]">binary</code> storage including HNSW graph edges (<code className="font-mono text-xs text-[var(--ink)]">m * 2 * 8</code> B/vec) and PostgreSQL page overhead (1.15x).
+          Compare <code className="font-mono text-xs text-[var(--ink)]">float32</code>, <code className="font-mono text-xs text-[var(--ink)]">halfvec</code>, estimated <code className="font-mono text-xs text-[var(--ink)]">int8</code> SQ, and <code className="font-mono text-xs text-[var(--ink)]">binary</code> storage in binary <code className="font-mono text-xs text-[var(--ink)]">GiB</code>, including HNSW graph edges (<code className="font-mono text-xs text-[var(--ink)]">m * 2 * 8</code> B/vec) and PostgreSQL page overhead (1.15x).
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Controls Column */}
         <section className="bp-panel p-5 space-y-5 lg:col-span-4">
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <label htmlFor="vec-slider" className="font-medium text-[var(--ink)]">
-                Vectors (N)
+                Vectors (N, log scale)
               </label>
               <span className="font-mono tabular-nums font-semibold text-[var(--pg-blue)]">
-                {vectors.toLocaleString("en-US")}
+                {formatCompactNumber(vectors)}
               </span>
             </div>
             <input
               id="vec-slider"
               type="range"
-              min={10_000}
-              max={50_000_000}
+              min={0}
+              max={1000}
+              step={1}
+              value={vectorsToSlider(vectors)}
+              onChange={(e) => setVectors(sliderToVectors(Number(e.target.value)))}
+              className="bp-range"
+            />
+            <label className="sr-only" htmlFor="vec-input">
+              Exact vector count
+            </label>
+            <input
+              id="vec-input"
+              type="number"
+              min={MIN_VEC}
+              max={MAX_VEC}
               step={10_000}
               value={vectors}
-              onChange={(e) => setVectors(Number(e.target.value))}
-              className="bp-range"
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) {
+                  setVectors(Math.max(MIN_VEC, Math.min(MAX_VEC, Math.round(parsed))));
+                }
+              }}
+              className="w-full h-8 px-2.5 rounded border border-[var(--rule)] bg-[var(--bg-surface)] text-xs font-mono tabular-nums text-[var(--ink)]"
             />
             <div className="flex flex-wrap gap-1.5">
               {VECTOR_PRESETS.map((preset) => (
@@ -241,7 +274,8 @@ export default function MemoryEstimatorPage() {
                     <thead>
                       <tr className="border-b border-[var(--rule)] text-[11px] uppercase tracking-wider text-[var(--muted)] font-mono">
                         <th className="text-left px-4 py-2.5 font-medium">Format</th>
-                        <th className="text-right px-4 py-2.5 font-medium">Current RAM</th>
+                        <th className="text-right px-4 py-2.5 font-medium">Index RAM</th>
+                        <th className="text-right px-4 py-2.5 font-medium">Rescore Source</th>
                         <th className="text-right px-4 py-2.5 font-medium">Projected</th>
                         <th className="text-left px-4 py-2.5 font-medium font-sans">Target Instance</th>
                       </tr>
@@ -264,6 +298,11 @@ export default function MemoryEstimatorPage() {
                             </th>
                             <td className="px-4 py-2.5 text-right text-[var(--ink)] font-semibold whitespace-nowrap">
                               {formatBytes(fmt.total_bytes)}
+                            </td>
+                            <td className="px-4 py-2.5 text-right text-[var(--muted)] whitespace-nowrap">
+                              {fmt.rescore_source_bytes > 0
+                                ? `+ ${formatBytes(fmt.rescore_source_bytes)}`
+                                : "—"}
                             </td>
                             <td className="px-4 py-2.5 text-right text-[var(--muted)] whitespace-nowrap">
                               {formatBytes(projBytes)}

@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, BookmarkCheck, BookmarkPlus, Download, Loader2, Play } from "lucide-react";
+import {
+  AlertCircle,
+  BookmarkCheck,
+  BookmarkPlus,
+  Download,
+  Loader2,
+  Play,
+  RotateCcw,
+} from "lucide-react";
 import { DdlCopyCard } from "@/components/DdlCopyCard";
 import { MetricsDeltaTable } from "@/components/MetricsDeltaTable";
 import { PlanTreeView } from "@/components/PlanTreeView";
@@ -31,6 +39,73 @@ const DEFAULT_PARAMS: ExperimentRunParams = {
   limit: 10,
 };
 
+function syncUrlParams(expId: ExperimentId, p: ExperimentRunParams): void {
+  if (typeof window === "undefined") return;
+  const qs = new URLSearchParams();
+  qs.set("exp", expId);
+  qs.set("tenant", p.tenant_id);
+  qs.set("code", p.error_code);
+  qs.set("date", p.target_date);
+  qs.set("days", String(p.days_back));
+  qs.set("ef", String(p.ef_search));
+  qs.set("scan", p.iterative_scan);
+  qs.set("limit", String(p.limit));
+  const nextUrl = `${window.location.pathname}?${qs.toString()}`;
+  window.history.replaceState(null, "", nextUrl);
+}
+
+function readInitialState(
+  catalog: ExperimentMeta[],
+  opts: ExperimentOptions,
+): { expId: ExperimentId; params: ExperimentRunParams } {
+  const fallback: { expId: ExperimentId; params: ExperimentRunParams } = {
+    expId: "hnsw-iterative",
+    params: { ...DEFAULT_PARAMS },
+  };
+  if (typeof window === "undefined") return fallback;
+
+  const qs = new URLSearchParams(window.location.search);
+  const rawExp = qs.get("exp");
+  const matchedExp = catalog.find((e) => e.id === rawExp);
+  const expId: ExperimentId = matchedExp ? matchedExp.id : fallback.expId;
+
+  const params: ExperimentRunParams = {
+    ...DEFAULT_PARAMS,
+    ...(matchedExp?.default_params ?? {}),
+  };
+
+  const tenant = qs.get("tenant");
+  if (tenant && opts.tenants.some((t) => t.id === tenant)) {
+    params.tenant_id = tenant;
+  }
+  const code = qs.get("code");
+  if (code && opts.error_codes.includes(code)) {
+    params.error_code = code;
+  }
+  const dateParam = qs.get("date");
+  if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+    params.target_date = dateParam;
+  }
+  const days = Number(qs.get("days"));
+  if (opts.days_back.includes(days)) {
+    params.days_back = days;
+  }
+  const ef = Number(qs.get("ef"));
+  if (opts.ef_search.includes(ef)) {
+    params.ef_search = ef;
+  }
+  const scan = qs.get("scan");
+  if (scan === "relaxed_order" || scan === "strict_order") {
+    params.iterative_scan = scan;
+  }
+  const limit = Number(qs.get("limit"));
+  if (opts.limits.includes(limit)) {
+    params.limit = limit;
+  }
+
+  return { expId, params };
+}
+
 export default function PlanLabPage() {
   const [experiments, setExperiments] = useState<ExperimentMeta[]>([]);
   const [options, setOptions] = useState<ExperimentOptions | null>(null);
@@ -48,13 +123,19 @@ export default function PlanLabPage() {
   const selectedMeta = experiments.find((e) => e.id === selectedId) ?? null;
 
   const executeRun = useCallback(
-    async (expId: ExperimentId, runParams: ExperimentRunParams) => {
+    async (expId: ExperimentId, runParams: ExperimentRunParams, updateUrl = true) => {
       setRunning(true);
       setError(null);
       setSavedNotice(null);
+      if (updateUrl) {
+        syncUrlParams(expId, runParams);
+      }
       try {
         const data = await runExperimentComparison(expId, runParams);
         setResult(data);
+        if (data.source === "snapshot") {
+          setParams((prev) => ({ ...prev, ...data.params }));
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to run experiment.");
       } finally {
@@ -74,7 +155,11 @@ export default function PlanLabPage() {
         setRuns(saved.runs);
         setRunsStorage(saved.storage);
         setLoadingCatalog(false);
-        void executeRun("hnsw-iterative", DEFAULT_PARAMS);
+
+        const initial = readInitialState(catalog.experiments, catalog.options);
+        setSelectedId(initial.expId);
+        setParams(initial.params);
+        void executeRun(initial.expId, initial.params, false);
       })
       .catch((err) => {
         if (!active) return;
@@ -87,8 +172,27 @@ export default function PlanLabPage() {
   }, [executeRun]);
 
   async function handleSelectExperiment(id: ExperimentId) {
+    const meta = experiments.find((e) => e.id === id);
+    const nextParams: ExperimentRunParams = {
+      ...DEFAULT_PARAMS,
+      ...(meta?.default_params ?? {}),
+    };
     setSelectedId(id);
-    await executeRun(id, params);
+    setParams(nextParams);
+    await executeRun(id, nextParams);
+  }
+
+  async function handleReloadSavedRun(run: SavedRunRecord) {
+    const nextParams: ExperimentRunParams = {
+      ...DEFAULT_PARAMS,
+      ...run.params,
+    };
+    setSelectedId(run.experiment_id);
+    setParams(nextParams);
+    await executeRun(run.experiment_id, nextParams);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   async function handleSaveRun() {
@@ -97,12 +201,21 @@ export default function PlanLabPage() {
     setError(null);
     setSavedNotice(null);
     try {
-      const label = `${selectedMeta.short_title} (${params.tenant_id}, LIMIT ${params.limit})`;
+      const effectiveParams = result.params;
+      const descriptor =
+        result.experiment_id === "gin-tsvector"
+          ? `${effectiveParams.error_code}, LIMIT ${effectiveParams.limit}`
+          : result.experiment_id === "gist-daterange"
+            ? `${effectiveParams.target_date}, LIMIT ${effectiveParams.limit}`
+            : result.experiment_id === "hnsw-iterative"
+              ? `${effectiveParams.tenant_id}, ef=${effectiveParams.ef_search}, ${effectiveParams.iterative_scan}`
+              : `${effectiveParams.tenant_id}, LIMIT ${effectiveParams.limit}`;
+      const label = `${selectedMeta.short_title} (${descriptor})`;
       const created = await saveBenchmarkRun({
         experiment_id: result.experiment_id,
         label,
         source: result.source,
-        params: { ...params },
+        params: { ...effectiveParams },
         baseline_ms: result.baseline.execution_time_ms,
         tuned_ms: result.tuned.execution_time_ms,
         baseline_buffers: result.baseline.total_buffers,
@@ -129,6 +242,26 @@ export default function PlanLabPage() {
 
   const controls = selectedMeta?.controls ?? [];
   const isLive = result?.source === "live_postgres" || result?.source === "live_rpc";
+  const policyMin = options?.policy_date_min ?? "2025-01-01";
+  const policyMax = options?.policy_date_max ?? "2026-08-20";
+
+  const baselineSubtitle =
+    selectedMeta && result
+      ? result.experiment_id === "hnsw-iterative"
+        ? `ef_search = ${result.params.ef_search} · iterative_scan = off`
+        : result.experiment_id === "gin-tsvector"
+          ? `ILIKE '%${result.params.error_code}%' (Seq Scan)`
+          : selectedMeta.baseline_label
+      : selectedMeta?.baseline_label ?? "";
+
+  const tunedSubtitle =
+    selectedMeta && result
+      ? result.experiment_id === "hnsw-iterative"
+        ? `ef_search = ${result.params.ef_search} · iterative_scan = ${result.params.iterative_scan}`
+        : result.experiment_id === "gin-tsvector"
+          ? `GIN tsvector @@ plainto_tsquery('${result.params.error_code}')`
+          : selectedMeta.tuned_label
+      : selectedMeta?.tuned_label ?? "";
 
   return (
     <div className="space-y-6">
@@ -238,11 +371,11 @@ export default function PlanLabPage() {
 
             {controls.includes("target_date") && (
               <label className="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">
-                Lookup Date
+                Lookup Date ({policyMin} to {policyMax})
                 <input
                   type="date"
-                  min="2025-01-01"
-                  max="2026-12-31"
+                  min={policyMin}
+                  max={policyMax}
                   value={params.target_date}
                   onChange={(e) => setParams((p) => ({ ...p, target_date: e.target.value }))}
                   className="h-9 px-2.5 rounded border border-[var(--rule)] bg-[var(--bg-surface)] text-xs font-mono text-[var(--ink)]"
@@ -379,18 +512,39 @@ export default function PlanLabPage() {
       {result && selectedMeta && (
         <div className="space-y-6">
           {result.notes.length > 0 && (
-            <div className="bp-panel px-4 py-2.5 bg-[var(--bg-subtle)] text-xs text-[var(--muted)] font-mono">
-              {result.notes.join(" · ")}
+            <div className="bp-panel px-4 py-2.5 bg-[var(--bg-subtle)] text-xs text-[var(--muted)] space-y-1">
+              {result.notes.map((note) => (
+                <div key={note}>{note}</div>
+              ))}
+            </div>
+          )}
+
+          {result.ground_truth && (
+            <div className="bp-panel px-4 py-3 bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="bp-control font-mono px-2 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--rule)] text-[var(--ink)] font-medium">
+                  Exact Seq Scan Reference
+                </span>
+                <span className="text-[var(--muted)]">
+                  Ground truth used to compute Recall@{result.recall?.k ?? result.params.limit}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-[var(--ink)]">
+                <span>exec <strong>{formatMs(result.ground_truth.execution_time_ms)}</strong></span>
+                <span>buffers <strong>{result.ground_truth.total_buffers.toLocaleString("en-US")}</strong></span>
+                <span>cost <strong>{result.ground_truth.total_cost.toFixed(2)}</strong></span>
+              </div>
             </div>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <PlanTreeView
               title="Baseline Plan"
-              subtitle={selectedMeta.baseline_label}
+              subtitle={baselineSubtitle}
               variant="baseline"
               plan={result.baseline}
               sql={result.baseline_sql}
+              rawPlan={result.baseline_raw_plan}
               starved={result.recall?.baseline_starved}
               returnedNote={
                 result.recall
@@ -402,10 +556,11 @@ export default function PlanLabPage() {
             />
             <PlanTreeView
               title="Tuned Plan"
-              subtitle={selectedMeta.tuned_label}
+              subtitle={tunedSubtitle}
               variant="tuned"
               plan={result.tuned}
               sql={result.tuned_sql}
+              rawPlan={result.tuned_raw_plan}
               starved={result.recall?.tuned_starved}
               returnedNote={
                 result.recall
@@ -488,6 +643,7 @@ export default function PlanLabPage() {
                   <th className="text-right px-4 py-2 font-medium">Tuned</th>
                   <th className="text-right px-4 py-2 font-medium">Buffers (A → B)</th>
                   <th className="text-right px-4 py-2 font-medium">Recall</th>
+                  <th className="text-right px-4 py-2 font-medium font-sans">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--bg-subtle)]">
@@ -502,6 +658,16 @@ export default function PlanLabPage() {
                     </td>
                     <td className="px-4 py-2.5 text-right text-[var(--emerald)] font-medium">
                       {r.recall_at_k !== null ? `${(r.recall_at_k * 100).toFixed(0)}%` : "—"}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => void handleReloadSavedRun(r)}
+                        className="bp-control inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--rule)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[11px] font-sans font-medium text-[var(--ink)] cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3 text-[var(--muted)]" aria-hidden="true" />
+                        <span>Reload<span className="sr-only"> {r.label}</span></span>
+                      </button>
                     </td>
                   </tr>
                 ))}

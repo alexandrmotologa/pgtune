@@ -102,8 +102,8 @@ def _build_breakdown(
     )
 
 
-def _format_gb(num_bytes: int) -> str:
-    return f"{num_bytes / (1024 ** 3):.1f} GB"
+def _format_gib(num_bytes: int) -> str:
+    return f"{num_bytes / (1024 ** 3):.1f} GiB"
 
 
 def _recommended_architecture(float32_bytes: int, halfvec_bytes: int, int8_bytes: int, dimensions: int) -> tuple[str, str, str]:
@@ -118,7 +118,7 @@ def _recommended_architecture(float32_bytes: int, halfvec_bytes: int, int8_bytes
                 "halfvec",
                 (
                     f"At {dimensions} dimensions, float32 vector exceeds pgvector's 2,000-dimension "
-                    f"HNSW limit. halfvec fits within the 4,000-dimension HNSW cap at {_format_gb(halfvec_bytes)}."
+                    f"HNSW limit. halfvec fits within the 4,000-dimension HNSW cap at {_format_gib(halfvec_bytes)}."
                 ),
             )
         if gb_int8 <= 128:
@@ -126,15 +126,15 @@ def _recommended_architecture(float32_bytes: int, halfvec_bytes: int, int8_bytes
                 "Quantized mmap / dedicated vector host",
                 "int8",
                 (
-                    f"At {dimensions} dimensions and {_format_gb(halfvec_bytes)} for halfvec, "
-                    f"consider int8 scalar quantization ({_format_gb(int8_bytes)}) or mmap-backed storage."
+                    f"At {dimensions} dimensions and {_format_gib(halfvec_bytes)} for halfvec, "
+                    f"consider int8 scalar quantization ({_format_gib(int8_bytes)}) or mmap-backed storage."
                 ),
             )
         return (
             "Distributed sharding",
             "binary",
             (
-                f"At {dimensions} dimensions, even int8 requires {_format_gb(int8_bytes)}. "
+                f"At {dimensions} dimensions, even int8 requires {_format_gib(int8_bytes)}. "
                 "Partition by tenant or shard across multiple nodes with binary quantization plus rescoring."
             ),
         )
@@ -143,15 +143,15 @@ def _recommended_architecture(float32_bytes: int, halfvec_bytes: int, int8_bytes
         return (
             "pgvector float32",
             "float32",
-            f"Full-precision float32 fits comfortably in memory ({_format_gb(float32_bytes)} including graph and page overhead).",
+            f"Full-precision float32 fits comfortably in memory ({_format_gib(float32_bytes)} including graph and page overhead).",
         )
     if gb_half <= 64:
         return (
             "pgvector halfvec",
             "halfvec",
             (
-                f"float32 requires {_format_gb(float32_bytes)}, whereas halfvec cuts index RAM "
-                f"to {_format_gb(halfvec_bytes)} with minor recall impact."
+                f"float32 requires {_format_gib(float32_bytes)}, whereas halfvec cuts index RAM "
+                f"to {_format_gib(halfvec_bytes)} with minor recall impact."
             ),
         )
     if gb_int8 <= 128:
@@ -159,15 +159,15 @@ def _recommended_architecture(float32_bytes: int, halfvec_bytes: int, int8_bytes
             "Quantized mmap / dedicated vector host",
             "int8",
             (
-                f"Even halfvec requires {_format_gb(halfvec_bytes)}. Use int8 scalar quantization "
-                f"({_format_gb(int8_bytes)}) with disk/mmap backing or a dedicated vector node."
+                f"Even halfvec requires {_format_gib(halfvec_bytes)}. Use int8 scalar quantization "
+                f"({_format_gib(int8_bytes)}) with disk/mmap backing or a dedicated vector node."
             ),
         )
     return (
         "Distributed sharding",
         "binary",
         (
-            f"Index size exceeds single-node cost-effective RAM tiers (int8: {_format_gb(int8_bytes)}). "
+            f"Index size exceeds single-node cost-effective RAM tiers (int8: {_format_gib(int8_bytes)}). "
             "Partition by tenant or shard across multiple nodes with binary quantization plus rescoring."
         ),
     )
@@ -224,7 +224,7 @@ def estimate_memory(req: MemoryEstimateRequest) -> MemoryEstimateResponse:
             m,
             f32_total,
             hnsw_supported=True,
-            note="Models scalar quantization footprint (supported natively in Qdrant/Lucene or via custom pgvector pipelines).",
+            note="Estimated scalar quantization footprint (native in Qdrant/Lucene; not a native pgvector 0.8 HNSW opclass).",
         ),
         _build_breakdown(
             "binary",
@@ -275,17 +275,17 @@ def estimate_memory(req: MemoryEstimateRequest) -> MemoryEstimateResponse:
     def _fit_label(total_bytes: int) -> str:
         gb = total_bytes / (1024 ** 3)
         if gb <= 8:
-            return "8-16 GB RAM (small managed DB)"
+            return "8-16 GiB RAM (small managed DB)"
         if gb <= 32:
-            return "32-64 GB RAM (mid-size dedicated instance)"
+            return "32-64 GiB RAM (mid-size dedicated instance)"
         if gb <= 128:
-            return "128-256 GB RAM (memory-optimized instance)"
+            return "128-256 GiB RAM (memory-optimized instance)"
         if gb <= 512:
-            return "512 GB+ RAM (high-memory or mmap tier)"
+            return "512 GiB+ RAM (high-memory or mmap tier)"
         return "Multi-node sharded cluster"
 
     cloud_ram_tiers = [
-        {"format": fmt.label, "index_ram": _format_gb(fmt.total_bytes), "suggested_node": _fit_label(fmt.total_bytes)}
+        {"format": fmt.label, "index_ram": _format_gib(fmt.total_bytes), "suggested_node": _fit_label(fmt.total_bytes)}
         for fmt in formats
     ]
 
