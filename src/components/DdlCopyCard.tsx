@@ -40,23 +40,26 @@ export function DdlCopyCard({ title, description, category, sql }: DdlCopyCardPr
         <button
           type="button"
           onClick={handleCopy}
-          aria-label={`Copy ${title} SQL`}
           className="bp-control inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[var(--rule)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium text-[var(--ink)] transition-colors cursor-pointer"
         >
           {copied ? (
             <>
               <Check className="w-3.5 h-3.5 text-[var(--emerald)]" strokeWidth={2} aria-hidden="true" />
-              <span>Copied</span>
+              <span>Copied<span className="sr-only"> {title} SQL</span></span>
             </>
           ) : (
             <>
               <Copy className="w-3.5 h-3.5 text-[var(--muted)]" strokeWidth={1.75} aria-hidden="true" />
-              <span>Copy</span>
+              <span>Copy<span className="sr-only"> {title} SQL</span></span>
             </>
           )}
         </button>
       </div>
-      <pre className="p-4 text-xs leading-relaxed font-mono text-[var(--ink)] bg-[var(--bg-surface)] overflow-x-auto bp-scroll m-0 flex-1">
+      <pre
+        tabIndex={0}
+        aria-label={`${title} SQL code`}
+        className="p-4 text-xs leading-relaxed font-mono text-[var(--ink)] bg-[var(--bg-surface)] overflow-x-auto bp-scroll m-0 flex-1 focus:outline-2 focus:outline-[var(--pg-blue)] focus:outline-offset-[-2px]"
+      >
         <code>{sql}</code>
       </pre>
     </div>

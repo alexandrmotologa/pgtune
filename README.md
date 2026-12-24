@@ -2,6 +2,8 @@
 
 Interactive PostgreSQL and `pgvector` query plan laboratory. Compare real `EXPLAIN (ANALYZE, BUFFERS)` execution trees side by side across five allowlisted experiments and estimate HNSW index RAM footprints across `float32`, `halfvec`, `int8`, and `binary` quantization.
 
+Live deployment: https://pgtune-tau.vercel.app
+
 ## What It Does
 
 `pgtune` executes strictly allowlisted, parameterized SQL and `pgvector` scenarios against PostgreSQL 17 with `pgvector 0.8+`. It accepts zero arbitrary raw SQL from clients.

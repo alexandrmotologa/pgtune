@@ -204,7 +204,11 @@ export function PlanTreeView({
         <summary className="px-4 py-2.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer select-none">
           View executed SQL template
         </summary>
-        <pre className="px-4 pb-3 pt-1 text-[11px] leading-relaxed font-mono text-[var(--ink)] overflow-x-auto bp-scroll m-0">
+        <pre
+          tabIndex={0}
+          aria-label={`${title} executed SQL template`}
+          className="px-4 pb-3 pt-1 text-[11px] leading-relaxed font-mono text-[var(--ink)] overflow-x-auto bp-scroll m-0 focus:outline-2 focus:outline-[var(--pg-blue)] focus:outline-offset-[-2px]"
+        >
           <code>{sql}</code>
         </pre>
       </details>
