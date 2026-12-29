@@ -150,10 +150,32 @@ ALTER TABLE public.pgtune_docs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pgtune_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pgtune_rate_limits ENABLE ROW LEVEL SECURITY;
 
--- Public read-only access on synthetic lab seed tables is mediated through
--- allowlisted RPCs below. Expose saved runs for read-only display.
+-- Public read-only access on synthetic lab seed tables is strictly SELECT-only.
+-- Saved runs allow public SELECT/INSERT (no broad public DELETE policy).
 DO $$
+DECLARE
+    v_tbl text;
+    v_pol text;
 BEGIN
+    FOREACH v_tbl IN ARRAY ARRAY[
+        'pgtune_tickets',
+        'pgtune_tickets_opt',
+        'pgtune_tickets_cover',
+        'pgtune_policies',
+        'pgtune_docs'
+    ] LOOP
+        v_pol := v_tbl || '_select_public';
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = v_tbl AND policyname = v_pol
+        ) THEN
+            EXECUTE format(
+                'CREATE POLICY %I ON public.%I FOR SELECT TO anon, authenticated USING (true)',
+                v_pol, v_tbl
+            );
+        END IF;
+    END LOOP;
+
     IF NOT EXISTS (
         SELECT 1 FROM pg_policies
         WHERE schemaname = 'public' AND tablename = 'pgtune_runs' AND policyname = 'pgtune_runs_select_public'
@@ -164,6 +186,17 @@ BEGIN
             TO anon, authenticated
             USING (true);
     END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'pgtune_runs' AND policyname = 'pgtune_runs_insert_public'
+    ) THEN
+        CREATE POLICY pgtune_runs_insert_public
+            ON public.pgtune_runs
+            FOR INSERT
+            TO anon, authenticated
+            WITH CHECK (true);
+    END IF;
 END $$;
 
 -- ---------------------------------------------------------------------------
@@ -173,7 +206,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.pgtune_capabilities()
 RETURNS jsonb
 LANGUAGE sql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, extensions, pg_catalog
 AS $$
     SELECT jsonb_build_object(
@@ -216,7 +249,7 @@ CREATE OR REPLACE FUNCTION public.pgtune_run_experiment(
 )
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, extensions, pg_catalog
 AS $$
 DECLARE
@@ -429,7 +462,7 @@ CREATE OR REPLACE FUNCTION public.pgtune_save_run(
 )
 RETURNS public.pgtune_runs
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, pg_catalog
 AS $$
 DECLARE
